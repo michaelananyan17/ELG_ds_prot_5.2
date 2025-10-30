@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PELE - Personalized English Learning Experience (Functional)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fc;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+        .app-container {
+            background-color: #ffffff;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+            max-width: 4xl;
+            width: 100%;
+            border-radius: 1rem;
+            padding: 2rem 1.5rem;
+        }
+
+        /* --- Step 1/2 Styling (UPDATED from prot_2) --- */
+        .card-topic, .card-format {
+            cursor: pointer;
+            transition: all 0.3s ease-in-out;
+            user-select: none;
+            border: 3px solid transparent;
+            background-color: #ffffff;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+        .card-topic:hover, .card-format:hover {
+            box-shadow: 0 5px 20px rgba(79, 70, 229, 0.2);
+        }
+        .card-topic.selected, .card-format.selected {
+            border-color: #4f46e5; /* Indigo-600 */
+            background-color: #eef2ff; /* Indigo-50 */
+            box-shadow: 0 5px 20px rgba(79, 70, 229, 0.3);
+        }
+
+        /* Priority indicator */
+        .priority-indicator {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 24px;
+            height: 24px;
+            background-color: #4f46e5;
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+
+        /* --- Step 3 Styling (CEFR Slider) --- */
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4f46e5; /* Indigo-600 */
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+            margin-top: -8px; /* Center the thumb vertically */
+        }
+        .slider-thumb::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #4f46e5;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Assignment Card in Step 4 */
+        .assignment-card {
+            border-left: 4px solid #4f46e5;
+        }
+
+        /* Search bar with select button */
+        .search-container {
+            display: flex;
+            gap: 8px;
+        }
+
+        /* Hidden file input for upload */
+        #topic-upload {
+            display: none;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+    <div class="app-container">
+        <div id="header-section" class="mb-8">
+            <h1 class="text-3xl font-extrabold text-gray-900 mb-2 text-center">PELE Assignment Generator</h1>
+            <p class="text-gray-500 text-center">Powered by OpenAI</p>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="mb-8">
+            <div class="relative pt-1">
+                <div class="flex mb-2 items-center justify-between">
+                    <div class="text-right">
+                        <span id="progress-text" class="text-xs font-semibold inline-block py-1 px-2 uppercase rounded-full text-indigo-600 bg-indigo-200">
+                            Step 1: Get Started
+                        </span>
+                    </div>
+                </div>
+                <div class="overflow-hidden h-2 mb-4 text-xs flex rounded bg-indigo-200">
+                    <div id="progress-bar" style="width: 25%" class="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-indigo-600 transition-all duration-500"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============================================== STEP 1: WELCOME & API KEY ============================================== -->
+        <div id="step-1" class="step-content">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6">Welcome! Let's Get Set Up.</h2>
+            <div class="p-6 bg-yellow-50 border-l-4 border-yellow-400 rounded-lg mb-6">
+                <h3 class="font-bold text-yellow-800 mb-2">Important: OpenAI API Key Required</h3>
+                <p class="text-sm text-yellow-700">To generate *real* assignments, you need an API key for the OpenAI model. Paste your key below.</p>
+            </div>
+
+            <div class="mb-6">
+                <label for="openai-api-key" class="block text-sm font-medium text-gray-700 mb-2">OpenAI API Key</label>
+                <input type="text" id="openai-api-key" placeholder="Paste your API key here (starts with 'sk-...')" 
+                       class="w-full p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 ease-in-out">
+            </div>
+
+            <div class="mt-8 flex justify-end">
+                <button id="step-1-next" class="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 transition duration-150 ease-in-out disabled:opacity-50" disabled>
+                    Next: Topic Selection →
+                </button>
+            </div>
+        </div>
+
+
+        <!-- ============================================== STEP 2: CHOOSE TOPIC ============================================== -->
+        <div id="step-2" class="step-content hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">Step 2: Choose Your Topic</h2>
+                <button id="upload-topic-btn" class="px-4 py-2 bg-gray-600 text-white font-medium rounded-lg hover:bg-gray-700 transition duration-150 ease-in-out">
+                    Upload Topic
+                </button>
+                <input type="file" id="topic-upload" accept=".txt,.pdf,.doc,.docx">
+            </div>
+            
+            <p class="text-gray-600 mb-4">Select <strong>1-2 topics</strong> below. The order of selection determines priority!</p>
+            
+            <!-- Selected Topics Display -->
+            <div id="selected-topics-display" class="mb-6 p-4 bg-indigo-50 rounded-lg">
+                <p class="text-sm font-medium text-indigo-700 mb-2">Selected Topics (Priority Order):</p>
+                <div id="selected-topics-list" class="flex flex-wrap gap-2">
+                    <span class="text-sm text-gray-500 italic">No topics selected yet</span>
+                </div>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="mb-6">
+                <label for="custom-topic-text" class="block text-sm font-medium text-gray-700 mb-2">Search topics...</label>
+                <div class="search-container">
+                    <input type="text" id="custom-topic-text" placeholder="Search for a topic..." 
+                           class="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 ease-in-out">
+                    <button id="select-custom-topic" class="px-4 py-3 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition duration-150 ease-in-out disabled:opacity-50" disabled>
+                        Select
+                    </button>
+                </div>
+            </div>
+
+            <!-- Topic Cards -->
+            <div id="topic-cards" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-6">
+                <!-- Topics will be dynamically inserted here -->
+            </div>
+
+            <div class="flex justify-between mt-8">
+                <button id="step-2-back" class="px-6 py-3 text-gray-600 border border-gray-400 rounded-lg font-semibold hover:bg-gray-100 transition duration-150 ease-in-out">
+                    ← Back to API Setup
+                </button>
+                <button id="step-2-next" class="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 transition duration-150 ease-in-out disabled:opacity-50" disabled>
+                    Next: Assignment Type →
+                </button>
+            </div>
+        </div>
+
+        <!-- ============================================== STEP 3: CHOOSE FORMAT & LEVEL ============================================== -->
+        <div id="step-3" class="step-content hidden">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6">Step 3: Format & Difficulty</h2>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Column 1: Format Selection -->
+                <div>
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4">Assignment Format</h3>
+                    <div id="format-cards" class="grid grid-cols-2 gap-4">
+                        <!-- Formats will be dynamically inserted here -->
+                    </div>
+                </div>
+
+                <!-- Column 2: Difficulty Level -->
+                <div>
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4">Difficulty Level (CEFR)</h3>
+                    
+                    <!-- Slider -->
+                    <div class="p-6 bg-indigo-50 rounded-lg shadow-inner">
+                        <div class="flex justify-between text-sm font-medium text-indigo-700 mb-4">
+                            <span id="cefr-display" class="text-2xl font-bold">A1</span>
+                            <span id="level-description-short" class="mt-1">Beginner</span>
+                        </div>
+                        <input type="range" min="1" max="6" value="3" id="cefr-slider" 
+                               class="w-full h-2 bg-indigo-300 rounded-lg appearance-none cursor-pointer slider-thumb">
+                        <div class="flex justify-between text-xs mt-2 text-indigo-700 font-medium">
+                            <span>A1</span>
+                            <span>A2</span>
+                            <span>B1</span>
+                            <span>B2</span>
+                            <span>C1</span>
+                            <span>C2</span>
+                        </div>
+                    </div>
+
+                    <!-- Level Description Toggle -->
+                    <div class="mt-6">
+                        <div id="description-toggle-header" class="flex items-center justify-between cursor-pointer p-3 rounded-lg bg-gray-100 hover:bg-gray-200 transition">
+                            <span class="font-medium text-gray-700">What does this level mean?</span>
+                            <span id="toggle-icon" class="text-gray-500 transform transition-transform duration-300">▼</span>
+                        </div>
+                        <div id="level-description-full" class="p-4 bg-white border border-t-0 rounded-b-lg text-sm text-gray-600 hidden">
+                            <!-- Full description inserted by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-between mt-8">
+                <button id="step-3-back" class="px-6 py-3 text-indigo-600 border border-indigo-600 rounded-lg font-semibold hover:bg-indigo-50 transition duration-150 ease-in-out">
+                    Back (Step 2)
+                </button>
+                <button id="step-3-next-generate" class="px-8 py-3 bg-green-600 text-white font-bold rounded-lg shadow-xl hover:bg-green-700 transition duration-150 ease-in-out disabled:opacity-50" disabled>
+                    Generate Assignments
+                </button>
+            </div>
+        </div>
+
+        <!-- ============================================== STEP 4: GENERATING & RESULTS ============================================== -->
+        <div id="step-4" class="step-content hidden">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6">Step 4: Generated Assignments</h2>
+
+            <!-- Loading State -->
+            <div id="generation-loading" class="text-center p-12 border border-dashed border-gray-300 rounded-lg hidden">
+                <div class="spinner mx-auto mb-4"></div>
+                <p class="text-gray-600 font-semibold text-lg">
+                    Generating your personalized English assignments using the LLM...
+                </p>
+                <p class="text-sm text-gray-500 mt-2">This may take up to 30 seconds depending on the complexity.</p>
+            </div>
+
+            <!-- Error State -->
+            <div id="generation-error" class="bg-red-50 border-l-4 border-red-400 text-red-700 p-4 rounded hidden" role="alert">
+                <p class="font-bold">Generation Failed</p>
+                <p id="error-message" class="text-sm">An unknown error occurred while contacting the LLM.</p>
+            </div>
+
+            <!-- Results Display -->
+            <div id="assignment-results" class="space-y-6 hidden">
+                <!-- Assignments will be dynamically inserted here -->
+            </div>
+
+            <div class="flex justify-between mt-8">
+                <button id="step-4-back-to-prev" class="px-6 py-3 text-indigo-600 border border-indigo-600 rounded-lg font-semibold hover:bg-indigo-50 transition duration-150 ease-in-out">
+                    Change Criteria
+                </button>
+                <button id="submit-assignments" class="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 transition duration-150 ease-in-out disabled:opacity-50" disabled>
+                    Finalize & Review (Step 5)
+                </button>
+            </div>
+        </div>
+
+        <!-- ============================================== STEP 5: FINAL REVIEW (Mock-Up) ============================================== -->
+        <div id="step-5" class="step-content hidden">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6">Step 5: Final Review & Export</h2>
+            
+            <div class="p-6 bg-green-50 border-l-4 border-green-400 text-green-700 rounded-lg mb-6">
+                <p class="font-bold">Success!</p>
+                <p class="text-sm">Your real, custom-generated assignments are ready for use. You can now copy or export them.</p>
+            </div>
+
+            <!-- Review Summary - This would contain the final assignment text -->
+            <div id="final-review-content" class="p-6 border border-gray-200 rounded-lg bg-white shadow-sm space-y-4">
+                <h3 class="text-xl font-semibold text-gray-700">Assignments Summary</h3>
+                <div id="final-assignment-text" class="whitespace-pre-wrap text-gray-700 text-sm">
+                    <!-- Final combined text from Step 4 will be inserted here -->
+                </div>
+                <button onclick="copyToClipboard('final-assignment-text')" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg text-sm hover:bg-gray-300 transition duration-150 ease-in-out mt-4">
+                    Copy All Assignments
+                </button>
+            </div>
+
+            <div class="flex justify-between mt-8">
+                <button id="step-5-back-to-prev" class="px-6 py-3 text-indigo-600 border border-indigo-600 rounded-lg font-semibold hover:bg-indigo-50 transition duration-150 ease-in-out">
+                    Back (Step 4)
+                </button>
+                <button id="step-5-back-to-start" class="px-6 py-3 bg-gray-800 text-white font-semibold rounded-lg shadow-md hover:bg-gray-700 transition duration-150 ease-in-out">
+                    Finish & Restart
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // =====================================================================================================
+        // GLOBAL CONFIGURATION & STATE (UPDATED FOR OPENAI)
+        // =====================================================================================================
+
+        // IMPORTANT: The user must paste their key here
+        let API_KEY = '';
+        
+        // OpenAI Configuration
+        const OPENAI_MODEL = 'gpt-3.5-turbo-1106'; // A model supporting the JSON mode
+        const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
+
+        const appState = {
+            currentStep: 1,
+            selectedTopicIds: [],
+            selectedFormatIds: [],
+            cefrLevel: 'B1',
+            generatedAssignments: [],
+            customTopicText: '',
+        };
+
+        const TOPIC_POOL = [
+            { id: 1, name: 'AI & ML', icon: '🤖', category: 'technology' },
+            { id: 2, name: 'Climate Change', icon: '🌍', category: 'science' },
+            { id: 3, name: 'Quantum Physics', icon: '⚛️', category: 'science' },
+            { id: 4, name: 'The Roman Empire', icon: '🏛️', category: 'history' },
+            { id: 5, name: 'Shakespeare', icon: '🎭', category: 'literature' },
+            { id: 6, name: 'Biotechnology', icon: '🧬', category: 'science' },
+            { id: 7, name: 'Ancient Egypt', icon: '☥', category: 'history' },
+            { id: 8, name: 'Cybersecurity', icon: '🔒', category: 'technology' },
+            { id: 9, name: 'Poetry Analysis', icon: '📜', category: 'literature' },
+            { id: 10, name: 'World Wars', icon: '⚔️', category: 'history' },
+            { id: 11, name: 'Space Exploration', icon: '🚀', category: 'science' },
+            { id: 12, name: 'Philosophy', icon: '🧠', category: 'literature' },
+            { id: 13, name: 'Renewable Energy', icon: '💡', category: 'technology' },
+            { id: 14, name: 'Economic History', icon: '💰', category: 'history' },
+        ];
+
+        const FORMAT_POOL = [
+            { id: 'ft1', name: 'Writing Prompt', icon: '📝', description: 'A detailed essay or story starter' },
+            { id: 'ft2', name: 'Grammar Practice', icon: '🧠', description: 'Exercises focusing on a specific grammar rule' },
+            { id: 'ft3', name: 'Reading Comprehension', icon: '📚', description: 'Short text followed by comprehension questions' },
+            { id: 'ft4', name: 'Vocabulary Task', icon: '🔤', description: 'Word matching, context, or definition exercise' }
+        ];
+
+        const CEFR_LEVELS = {
+            'A1': { short: 'Beginner', full: 'Can understand and use familiar everyday expressions and very basic phrases.' },
+            'A2': { short: 'Elementary', full: 'Can understand sentences and frequently used expressions related to areas of most immediate relevance.' },
+            'B1': { short: 'Intermediate', full: 'Can understand the main points of clear standard input on familiar matters regularly encountered in work, school, leisure, etc.' },
+            'B2': { short: 'Upper Intermediate', full: 'Can understand the main ideas of complex text on both concrete and abstract topics, including technical discussions in their field of specialization.' },
+            'C1': { short: 'Advanced', full: 'Can understand a wide range of demanding, longer texts, and recognize implicit meaning. Can express him/herself fluently and spontaneously.' },
+            'C2': { short: 'Proficiency', full: 'Can understand with ease virtually everything heard or read. Can summarize information from different spoken and written sources.' }
+        };
+
+        // Custom topics array to store user-added topics
+        let customTopics = [];
+
+        // =====================================================================================================
+        // UTILITY FUNCTIONS
+        // =====================================================================================================
+
+        function getElement(id) {
+            return document.getElementById(id);
+        }
+
+        function showStep(stepNumber) {
+            appState.currentStep = stepNumber;
+            document.querySelectorAll('.step-content').forEach(el => el.classList.add('hidden'));
+            getElement(`step-${stepNumber}`).classList.remove('hidden');
+            updateProgressBar(stepNumber);
+            updateButtonStates();
+        }
+
+        function updateProgressBar(step) {
+            const percentage = step * 25;
+            getElement('progress-bar').style.width = `${percentage}%`;
+            
+            let text = `Step ${step}: `;
+            if (step === 1) text += "Get Started";
+            if (step === 2) text += "Choose Topic";
+            if (step === 3) text += "Format & Difficulty";
+            if (step === 4) text += "Review Assignments";
+            if (step === 5) text += "Final Export";
+
+            getElement('progress-text').textContent = text;
+        }
+        
+        function updateButtonStates() {
+            // Step 1: API Key validation (Using the updated ID)
+            const apiKeyInput = getElement('openai-api-key').value.trim();
+            API_KEY = apiKeyInput; // Update global key
+            getElement('step-1-next').disabled = !apiKeyInput;
+
+            // Step 2: Topic validation - allow 1-2 topics
+            const hasTopic = appState.selectedTopicIds.length >= 1 && appState.selectedTopicIds.length <= 2;
+            getElement('step-2-next').disabled = !hasTopic;
+
+            // Step 3: Format validation
+            const hasFormat = appState.selectedFormatIds.length > 0;
+            getElement('step-3-next-generate').disabled = !hasFormat;
+
+            // Step 4: Assignment Review validation
+            getElement('submit-assignments').disabled = appState.generatedAssignments.length === 0;
+        }
+
+        function toggleSelection(id, type) {
+            const stateArray = type === 'topic' ? appState.selectedTopicIds : appState.selectedFormatIds;
+            const cardElement = getElement(`${type}-${id}`);
+
+            // For topics, limit selection to 2
+            if (type === 'topic') {
+                const index = stateArray.indexOf(id);
+                
+                if (index > -1) {
+                    // Deselect
+                    stateArray.splice(index, 1);
+                    cardElement.classList.remove('selected');
+                    // Remove priority indicator
+                    const indicator = cardElement.querySelector('.priority-indicator');
+                    if (indicator) {
+                        indicator.remove();
+                    }
+                } else {
+                    // Check if we can select more (max 2)
+                    if (stateArray.length < 2) {
+                        // Select
+                        stateArray.push(id);
+                        cardElement.classList.add('selected');
+                        
+                        // Add priority indicator
+                        const indicator = document.createElement('div');
+                        indicator.className = 'priority-indicator';
+                        indicator.textContent = stateArray.length;
+                        cardElement.appendChild(indicator);
+                    } else {
+                        // Already at max selection
+                        return;
+                    }
+                }
+                
+                // Update priority indicators for all selected topics
+                updatePriorityIndicators();
+                updateSelectedTopicsDisplay();
+            } else {
+                // For formats (unchanged logic)
+                const index = stateArray.indexOf(id);
+                if (index > -1) {
+                    // Deselect
+                    stateArray.splice(index, 1);
+                    cardElement.classList.remove('selected');
+                } else {
+                    // Select
+                    stateArray.push(id);
+                    cardElement.classList.add('selected');
+                }
+            }
+            updateButtonStates();
+        }
+
+        function updatePriorityIndicators() {
+            // Clear all priority indicators first
+            document.querySelectorAll('.priority-indicator').forEach(indicator => {
+                indicator.remove();
+            });
+            
+            // Add indicators to selected topics in order
+            appState.selectedTopicIds.forEach((id, index) => {
+                const cardElement = getElement(`topic-${id}`);
+                if (cardElement) {
+                    const indicator = document.createElement('div');
+                    indicator.className = 'priority-indicator';
+                    indicator.textContent = index + 1;
+                    cardElement.appendChild(indicator);
+                }
+            });
+        }
+
+        function updateSelectedTopicsDisplay() {
+            const selectedTopicsList = getElement('selected-topics-list');
+            selectedTopicsList.innerHTML = '';
+            
+            if (appState.selectedTopicIds.length === 0) {
+                selectedTopicsList.innerHTML = '<span class="text-sm text-gray-500 italic">No topics selected yet</span>';
+                return;
+            }
+            
+            appState.selectedTopicIds.forEach((id, index) => {
+                let topic;
+                
+                // Check if it's a custom topic
+                if (typeof id === 'string' && id.startsWith('custom-')) {
+                    const customTopicId = parseInt(id.split('-')[1]);
+                    topic = customTopics.find(t => t.id === customTopicId);
+                } else {
+                    // Regular topic
+                    topic = TOPIC_POOL.find(t => t.id === id);
+                }
+                
+                if (topic) {
+                    const priority = index + 1;
+                    const badge = document.createElement('span');
+                    badge.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800';
+                    badge.innerHTML = `#${priority} ${topic.name} ${topic.icon}`;
+                    selectedTopicsList.appendChild(badge);
+                }
+            });
+        }
+
+        function updateLevel(value) {
+            const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+            const level = levels[value - 1];
+            appState.cefrLevel = level;
+
+            const cefrDisplay = getElement('cefr-display');
+            const levelDescShort = getElement('level-description-short');
+            const levelDescFull = getElement('level-description-full');
+            
+            cefrDisplay.textContent = level;
+            levelDescShort.textContent = CEFR_LEVELS[level].short;
+            levelDescFull.textContent = CEFR_LEVELS[level].full;
+        }
+
+        function toggleDescription() {
+            const desc = getElement('level-description-full');
+            const icon = getElement('toggle-icon');
+            const isHidden = desc.classList.contains('hidden');
+            
+            desc.classList.toggle('hidden', !isHidden);
+            icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+
+        function renderCards() {
+            const topicContainer = getElement('topic-cards');
+            
+            // Render regular topics
+            const regularTopicsHTML = TOPIC_POOL.map(t => `
+                <div id="topic-${t.id}" class="card-topic p-4 rounded-xl flex flex-col items-center text-center" onclick="toggleSelection(${t.id}, 'topic')">
+                    <span class="text-3xl mb-1">${t.icon}</span>
+                    <h3 class="font-semibold text-gray-800">${t.name}</h3>
+                    <p class="text-xs text-gray-500">${t.category.toUpperCase()}</p>
+                </div>
+            `).join('');
+            
+            // Render custom topics
+            const customTopicsHTML = customTopics.map(t => `
+                <div id="topic-custom-${t.id}" class="card-topic p-4 rounded-xl flex flex-col items-center text-center" onclick="toggleSelection('custom-${t.id}', 'topic')">
+                    <span class="text-3xl mb-1">${t.icon}</span>
+                    <h3 class="font-semibold text-gray-800">${t.name}</h3>
+                    <p class="text-xs text-gray-500">CUSTOM</p>
+                </div>
+            `).join('');
+            
+            topicContainer.innerHTML = regularTopicsHTML + customTopicsHTML;
+            
+            // Update selection state for all topics
+            appState.selectedTopicIds.forEach(id => {
+                const cardElement = getElement(`topic-${id}`);
+                if (cardElement) {
+                    cardElement.classList.add('selected');
+                }
+            });
+            
+            // Update priority indicators
+            updatePriorityIndicators();
+
+            const formatContainer = getElement('format-cards');
+            formatContainer.innerHTML = FORMAT_POOL.map(f => `
+                <div id="format-${f.id}" class="card-format p-4 rounded-xl flex flex-col items-center text-center" onclick="toggleSelection('${f.id}', 'format')">
+                    <span class="text-3xl mb-1">${f.icon}</span>
+                    <h3 class="font-semibold text-gray-800">${f.name}</h3>
+                    <p class="text-xs text-gray-500">${f.description}</p>
+                </div>
+            `).join('');
+        }
+
+        function displayAssignments() {
+            const resultsContainer = getElement('assignment-results');
+            resultsContainer.innerHTML = '';
+            
+            if (appState.generatedAssignments.length === 0) {
+                resultsContainer.innerHTML = '<p class="text-center text-gray-500">No assignments were generated. Please try different criteria.</p>';
+                resultsContainer.classList.remove('hidden');
+                return;
+            }
+
+            appState.generatedAssignments.forEach((assignment, index) => {
+                const card = document.createElement('div');
+                card.className = 'assignment-card p-4 sm:p-6 rounded-lg shadow-lg bg-white space-y-3';
+                card.innerHTML = `
+                    <h3 class="text-xl font-bold text-indigo-700">${index + 1}. ${assignment.title}</h3>
+                    <p class="text-sm text-gray-500 mb-3">Type: ${assignment.type} | Level: ${appState.cefrLevel}</p>
+                    <div class="whitespace-pre-wrap text-gray-700 leading-relaxed" id="assignment-content-${index}">
+                        ${assignment.content}
+                    </div>
+                `;
+                resultsContainer.appendChild(card);
+            });
+            resultsContainer.classList.remove('hidden');
+
+            // Combine text for Step 5
+            const finalAssignmentText = appState.generatedAssignments.map(a => 
+                `--- ${a.title} (${a.type}) ---\n\n${a.content}`
+            ).join('\n\n' + '--------------------------------' + '\n\n');
+            getElement('final-assignment-text').textContent = finalAssignmentText;
+        }
+        
+        function submitAssignments() {
+            // Placeholder for finalization logic (currently just moves to Step 5)
+            showStep(5);
+        }
+
+        function copyToClipboard(elementId) {
+            const content = getElement(elementId).textContent;
+            
+            // Use execCommand('copy') for better compatibility in iframe environments
+            const tempTextArea = document.createElement('textarea');
+            tempTextArea.value = content;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            
+            try {
+                document.execCommand('copy');
+                // Simple visual feedback instead of alert()
+                const button = event.target;
+                const originalText = button.textContent;
+                button.textContent = 'Copied!';
+                setTimeout(() => { button.textContent = originalText; }, 1500);
+            } catch (err) {
+                console.error('Failed to copy text: ', err);
+            }
+            document.body.removeChild(tempTextArea);
+        }
+
+        // =====================================================================================================
+        // TOPIC MANAGEMENT FUNCTIONS
+        // =====================================================================================================
+
+        function addCustomTopic(topicName) {
+            if (!topicName || topicName.trim() === '') return;
+            
+            // Check if this custom topic already exists
+            const existingTopic = customTopics.find(t => t.name.toLowerCase() === topicName.toLowerCase());
+            if (existingTopic) {
+                // If it exists, select it if not already selected
+                const customId = `custom-${existingTopic.id}`;
+                if (!appState.selectedTopicIds.includes(customId)) {
+                    toggleSelection(customId, 'topic');
+                }
+                return;
+            }
+            
+            // Create new custom topic
+            const newTopic = {
+                id: customTopics.length > 0 ? Math.max(...customTopics.map(t => t.id)) + 1 : 1,
+                name: topicName,
+                icon: '📄',
+                category: 'custom'
+            };
+            
+            customTopics.push(newTopic);
+            
+            // Render cards to include the new custom topic
+            renderCards();
+            
+            // Select the new custom topic
+            const customId = `custom-${newTopic.id}`;
+            toggleSelection(customId, 'topic');
+            
+            // Clear the search input
+            getElement('custom-topic-text').value = '';
+            getElement('select-custom-topic').disabled = true;
+        }
+
+        function handleTopicUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const content = e.target.result;
+                // Extract a topic name from the file (first few words)
+                const topicName = extractTopicNameFromContent(content, file.name);
+                addCustomTopic(topicName);
+            };
+            reader.readAsText(file);
+            
+            // Reset the file input
+            event.target.value = '';
+        }
+
+        function extractTopicNameFromContent(content, fileName) {
+            // Try to extract a meaningful topic name
+            // First, try to use the file name (without extension)
+            let topicName = fileName.replace(/\.[^/.]+$/, ""); // Remove file extension
+            
+            // If the content is not too long, use the first few words
+            if (content.length < 500) {
+                topicName = content.substring(0, 50).trim();
+                // Remove any line breaks and extra spaces
+                topicName = topicName.replace(/\s+/g, ' ');
+            }
+            
+            // If we still don't have a good name, use a generic one
+            if (!topicName || topicName.length < 2) {
+                topicName = "Uploaded Topic";
+            }
+            
+            return topicName;
+        }
+
+        // =====================================================================================================
+        // OPENAI API INTEGRATION LOGIC (REPLACED GEMINI LOGIC)
+        // =====================================================================================================
+
+        function buildOpenAIPayload(appState) {
+            const level = appState.cefrLevel;
+            
+            // Calculate topic weights based on selection order
+            let topicWeights = [];
+            if (appState.selectedTopicIds.length === 1) {
+                topicWeights.push({ name: getTopicName(appState.selectedTopicIds[0]), weight: 1.0 });
+            } else if (appState.selectedTopicIds.length === 2) {
+                topicWeights.push({ name: getTopicName(appState.selectedTopicIds[0]), weight: 0.6 });
+                topicWeights.push({ name: getTopicName(appState.selectedTopicIds[1]), weight: 0.4 });
+            }
+            
+            const formatNames = appState.selectedFormatIds.map(id => FORMAT_POOL.find(f => f.id === id).name);
+
+            // Helper function to get topic name by ID
+            function getTopicName(id) {
+                if (typeof id === 'string' && id.startsWith('custom-')) {
+                    const
