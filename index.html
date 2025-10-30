@@ -362,6 +362,16 @@
             document.querySelectorAll('.step-content').forEach(el => el.classList.add('hidden'));
             getElement(`step-${stepNumber}`).classList.remove('hidden');
             updateProgressBar(stepNumber);
+            
+            // Re-render topic cards for priority numbers if in Step 2
+            if(stepNumber === 2) {
+                renderTopicCards();
+            }
+            // Re-render format cards to ensure correct selection state if in Step 3
+            if(stepNumber === 3) {
+                renderFormatCards();
+            }
+
             updateButtonStates();
         }
 
@@ -408,22 +418,41 @@
             }
         }
 
-        function toggleSelection(id) {
-            const stateArray = appState.selectedTopicIds;
-            const cardElement = getElement(`topic-${id}`);
+        // FIX: Updated to handle both topic and format selection.
+        function toggleSelection(id, type = 'topic') {
+            let stateArray;
+            let maxSelections;
+            let elementPrefix;
+
+            if (type === 'format') {
+                stateArray = appState.selectedFormatIds;
+                maxSelections = 4; // Allow all 4 formats to be selected
+                elementPrefix = 'format';
+            } else { // 'topic'
+                stateArray = appState.selectedTopicIds;
+                maxSelections = 2; // Limit to 2 topics
+                elementPrefix = 'topic';
+            }
+            
+            const cardElement = getElement(`${elementPrefix}-${id}`);
+            if (!cardElement) return;
 
             const index = stateArray.indexOf(id);
+            
             if (index > -1) {
                 // Deselect
                 stateArray.splice(index, 1);
-                // The card class removal will be handled by the next renderTopicCards() call
-            } else if (stateArray.length < 2) {
-                // Select only if less than 2 are already selected
+            } else if (stateArray.length < maxSelections) {
+                // Select
                 stateArray.push(id);
-                // The card class addition will be handled by the next renderTopicCards() call
             }
-            // If already 2 selected, clicking a non-selected card does nothing.
             
+            // Handle visual update for formats explicitly, as they are not re-rendered like topics
+            if (type === 'format') {
+                cardElement.classList.toggle('selected', stateArray.includes(id));
+            }
+            // Topics are handled by renderTopicCards called in updateButtonStates
+
             updateButtonStates();
         }
         
@@ -450,7 +479,7 @@
             TOPIC_POOL = TOPIC_POOL.filter(t => t.id !== 'custom');
             appState.selectedTopicIds = appState.selectedTopicIds.filter(id => id !== 'custom');
 
-            // 2. Add the new custom topic to the pool (if not a standard topic ID)
+            // 2. Add the new custom topic to the pool
             const customTopic = { id: 'custom', name: topicName, icon: '🔍', category: 'Custom Search' };
             TOPIC_POOL.push(customTopic);
 
@@ -528,7 +557,6 @@
         // Dedicated function to render only topic cards (including priority numbers)
         function renderTopicCards() {
             const topicContainer = getElement('topic-cards');
-            // Use a temporary set to ensure only unique topics are rendered
             const uniqueTopics = new Map();
             
             // 1. Add all standard topics
@@ -565,22 +593,21 @@
             }).join('');
         }
 
-
-        // MODIFIED: Original renderCards split into renderTopicCards and renderFormatCards
+        // MODIFIED: Ensure selected class is applied if format is already in state on initial render
         function renderFormatCards() {
             const formatContainer = getElement('format-cards');
-            formatContainer.innerHTML = FORMAT_POOL.map(f => `
-                <div id="format-${f.id}" class="card-format p-4 rounded-xl flex flex-col items-center text-center" onclick="toggleSelection('${f.id}', 'format')">
-                    <span class="text-3xl mb-1">${f.icon}</span>
-                    <h3 class="font-semibold text-gray-800">${f.name}</h3>
-                    <p class="text-xs text-gray-500">${f.description}</p>
-                </div>
-            `).join('');
+            formatContainer.innerHTML = FORMAT_POOL.map(f => {
+                const isSelected = appState.selectedFormatIds.includes(f.id);
+                const selectedClass = isSelected ? 'selected' : '';
+                return `
+                    <div id="format-${f.id}" class="card-format p-4 rounded-xl flex flex-col items-center text-center ${selectedClass}" onclick="toggleSelection('${f.id}', 'format')">
+                        <span class="text-3xl mb-1">${f.icon}</span>
+                        <h3 class="font-semibold text-gray-800">${f.name}</h3>
+                        <p class="text-xs text-gray-500">${f.description}</p>
+                    </div>
+                `;
+            }).join('');
         }
-
-        // (The rest of the functions like displayAssignments, submitAssignments, copyToClipboard, 
-        // buildOpenAIPayload, callOpenAIApi, processGeneratedText, generateAssignments, and startGeneration 
-        // are retained from the previous step as they implement the core logic.)
 
         function displayAssignments() {
             const resultsContainer = getElement('assignment-results');
@@ -833,7 +860,7 @@
             const apiKeyInput = getElement('openai-api-key');
             const nextButtonStep1 = getElement('step-1-next');
 
-            // FIX APPLIED HERE: Add 'change' listener for robustness, especially when content is pasted.
+            // FIX: Use both 'input' and 'change' listeners for robust API key detection (including paste)
             apiKeyInput.addEventListener('input', updateButtonStates);
             apiKeyInput.addEventListener('change', updateButtonStates); 
             
