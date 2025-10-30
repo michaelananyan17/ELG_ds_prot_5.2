@@ -161,7 +161,7 @@
             <p class="text-gray-600 mb-6">Select **1-2 topics** below. The order of selection determines priority!</p>
             
             <div class="flex items-center mb-6">
-                <input type="text" id="search-topic-text" placeholder="Search topics..." 
+                <input type="text" id="search-topic-text" placeholder="Search topics or enter a custom one..." 
                        class="flex-grow p-3 border border-gray-300 rounded-l-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 ease-in-out">
                 <button id="select-custom-topic" 
                         class="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-r-lg shadow-md hover:bg-indigo-700 transition duration-150 ease-in-out disabled:opacity-50" disabled>
@@ -416,11 +416,11 @@
             if (index > -1) {
                 // Deselect
                 stateArray.splice(index, 1);
-                cardElement.classList.remove('selected');
+                // The card class removal will be handled by the next renderTopicCards() call
             } else if (stateArray.length < 2) {
                 // Select only if less than 2 are already selected
                 stateArray.push(id);
-                cardElement.classList.add('selected');
+                // The card class addition will be handled by the next renderTopicCards() call
             }
             // If already 2 selected, clicking a non-selected card does nothing.
             
@@ -428,7 +428,8 @@
         }
         
         function getTopicById(id) {
-            if (typeof id === 'number') {
+            // IDs 1-14 are integers, 'custom' and 'uploaded' are strings
+            if (typeof id === 'number' || (!isNaN(id) && isFinite(id) && id >= 1 && id <= 14)) {
                 return TOPIC_POOL.find(t => t.id === id);
             } else if (id === 'custom') {
                 return { id: 'custom', name: appState.customTopicText, icon: '🔍', category: 'Custom Search' };
@@ -438,7 +439,7 @@
             return null;
         }
         
-        // NEW: Handles the logic for custom topic creation/selection
+        // Handles the logic for custom topic creation/selection
         function selectCustomTopic() {
             const topicName = getElement('search-topic-text').value.trim();
             if (!topicName) return;
@@ -449,7 +450,7 @@
             TOPIC_POOL = TOPIC_POOL.filter(t => t.id !== 'custom');
             appState.selectedTopicIds = appState.selectedTopicIds.filter(id => id !== 'custom');
 
-            // 2. Add the new custom topic to the pool
+            // 2. Add the new custom topic to the pool (if not a standard topic ID)
             const customTopic = { id: 'custom', name: topicName, icon: '🔍', category: 'Custom Search' };
             TOPIC_POOL.push(customTopic);
 
@@ -470,7 +471,7 @@
             updateButtonStates();
         }
         
-        // NEW: Handles file upload logic (mocked)
+        // Handles file upload logic (mocked processing)
         function handleFileUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -490,7 +491,7 @@
             if (appState.selectedTopicIds.length < 2) {
                 appState.selectedTopicIds.push('uploaded');
             } else {
-                // If 2 are already selected, replace the LAST one with the new custom one
+                // If 2 are already selected, replace the LAST one with the new uploaded one
                 appState.selectedTopicIds.pop();
                 appState.selectedTopicIds.push('uploaded');
             }
@@ -524,23 +525,30 @@
             icon.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
-        // NEW: Dedicated function to render only topic cards (including priority numbers)
+        // Dedicated function to render only topic cards (including priority numbers)
         function renderTopicCards() {
             const topicContainer = getElement('topic-cards');
-            // Re-select all topics including custom/uploaded ones before rendering
-            const currentTopicPool = [...TOPIC_POOL]; 
+            // Use a temporary set to ensure only unique topics are rendered
+            const uniqueTopics = new Map();
             
-            // Check for temporary topics and add them to the pool if they are selected
+            // 1. Add all standard topics
+            TOPIC_POOL.forEach(t => {
+                if(typeof t.id === 'number' || (t.id !== 'custom' && t.id !== 'uploaded')) {
+                    uniqueTopics.set(t.id, t);
+                }
+            });
+
+            // 2. Add custom/uploaded topics if they are selected
             const customTopic = getTopicById('custom');
-            if (appState.selectedTopicIds.includes('custom') && !currentTopicPool.find(t => t.id === 'custom')) {
-                currentTopicPool.push(customTopic);
+            if (appState.selectedTopicIds.includes('custom')) {
+                uniqueTopics.set('custom', customTopic);
             }
             const uploadedTopic = getTopicById('uploaded');
-            if (appState.selectedTopicIds.includes('uploaded') && !currentTopicPool.find(t => t.id === 'uploaded')) {
-                currentTopicPool.push(uploadedTopic);
+            if (appState.selectedTopicIds.includes('uploaded')) {
+                uniqueTopics.set('uploaded', uploadedTopic);
             }
 
-            topicContainer.innerHTML = currentTopicPool.map(t => {
+            topicContainer.innerHTML = Array.from(uniqueTopics.values()).map(t => {
                 const isSelected = appState.selectedTopicIds.includes(t.id);
                 const priority = isSelected ? appState.selectedTopicIds.indexOf(t.id) + 1 : null;
                 const selectedClass = isSelected ? 'selected' : '';
@@ -569,6 +577,10 @@
                 </div>
             `).join('');
         }
+
+        // (The rest of the functions like displayAssignments, submitAssignments, copyToClipboard, 
+        // buildOpenAIPayload, callOpenAIApi, processGeneratedText, generateAssignments, and startGeneration 
+        // are retained from the previous step as they implement the core logic.)
 
         function displayAssignments() {
             const resultsContainer = getElement('assignment-results');
@@ -602,14 +614,12 @@
         }
         
         function submitAssignments() {
-            // Placeholder for finalization logic (currently just moves to Step 5)
             showStep(5);
         }
 
         function copyToClipboard(elementId) {
             const content = getElement(elementId).textContent;
             
-            // Use execCommand('copy') for better compatibility in iframe environments
             const tempTextArea = document.createElement('textarea');
             tempTextArea.value = content;
             document.body.appendChild(tempTextArea);
@@ -617,7 +627,6 @@
             
             try {
                 document.execCommand('copy');
-                // Simple visual feedback instead of alert()
                 const button = event.target;
                 const originalText = button.textContent;
                 button.textContent = 'Copied!';
@@ -627,10 +636,6 @@
             }
             document.body.removeChild(tempTextArea);
         }
-
-        // =====================================================================================================
-        // OPENAI API INTEGRATION LOGIC
-        // =====================================================================================================
 
         function buildOpenAIPayload(appState) {
             const level = appState.cefrLevel;
@@ -828,10 +833,13 @@
             const apiKeyInput = getElement('openai-api-key');
             const nextButtonStep1 = getElement('step-1-next');
 
+            // FIX APPLIED HERE: Add 'change' listener for robustness, especially when content is pasted.
             apiKeyInput.addEventListener('input', updateButtonStates);
+            apiKeyInput.addEventListener('change', updateButtonStates); 
+            
             nextButtonStep1.addEventListener('click', () => showStep(2));
             
-            // NEW: Add Enter key functionality for Step 1
+            // Add Enter key functionality for Step 1
             apiKeyInput.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter') {
                     if (!nextButtonStep1.disabled) {
